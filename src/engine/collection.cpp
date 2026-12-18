@@ -159,21 +159,39 @@ bool Collection::save_snapshot(const std::string& filepath) const {
 bool Collection::load_snapshot(const std::string& filepath) {
     std::unique_lock<std::shared_mutex> lock(mutex_);
     SnapshotData snapshot;
+    CollectionConfig prev_config = config_;
 
-    bool ok = Serializer::load_from_file(
-        filepath,
-        snapshot,
-        [this](std::istream& in) {
-            index_->deserialize(in);
+    try {
+        bool ok = Serializer::load_from_file(
+            filepath,
+            snapshot,
+            [this, &snapshot](std::istream& in) {
+                if (!index_ ||
+                    snapshot.config.index_type != config_.index_type ||
+                    snapshot.config.dimension != config_.dimension ||
+                    snapshot.config.metric != config_.metric) {
+                    config_ = snapshot.config;
+                    init_index();
+                }
+                index_->deserialize(in);
+            }
+        );
+
+        if (ok) {
+            config_ = snapshot.config;
+            payloads_ = std::move(snapshot.payloads);
+            metadata_ = std::move(snapshot.metadata);
+            return true;
         }
-    );
-
-    if (ok) {
-        config_ = snapshot.config;
-        payloads_ = std::move(snapshot.payloads);
-        metadata_ = std::move(snapshot.metadata);
+    } catch (...) {
+        // Restore previous valid empty/prior state if snapshot is corrupted
     }
-    return ok;
+
+    config_ = prev_config;
+    init_index();
+    payloads_.clear();
+    metadata_.clear();
+    return false;
 }
 
 } // namespace vectordb

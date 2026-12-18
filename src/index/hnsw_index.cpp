@@ -233,8 +233,25 @@ bool HNSWIndex::remove(VectorId id) {
         return false;
     }
 
-    nodes_[it->second].deleted = true;
+    size_t idx = it->second;
+    nodes_[idx].deleted = true;
     --active_count_;
+
+    if (active_count_ == 0) {
+        max_level_ = -1;
+        enter_point_ = 0;
+    } else if (idx == enter_point_) {
+        int best_level = -1;
+        size_t best_idx = 0;
+        for (size_t i = 0; i < nodes_.size(); ++i) {
+            if (!nodes_[i].deleted && nodes_[i].level > best_level) {
+                best_level = nodes_[i].level;
+                best_idx = i;
+            }
+        }
+        enter_point_ = best_idx;
+        max_level_ = best_level;
+    }
     return true;
 }
 

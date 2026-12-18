@@ -128,6 +128,39 @@ void Database::insert_vector(
     }
 }
 
+bool Database::delete_vector(const std::string& collection_name, VectorId id) {
+    auto coll = get_collection(collection_name);
+    if (!coll) {
+        throw std::invalid_argument("Collection not found: " + collection_name);
+    }
+
+    bool removed = coll->remove(id);
+    if (removed && config_.enable_wal) {
+        std::shared_lock<std::shared_mutex> lock(db_mutex_);
+        auto it = wals_.find(collection_name);
+        if (it != wals_.end() && it->second) {
+            it->second->append_delete(id);
+        }
+    }
+    return removed;
+}
+
+void Database::clear_collection(const std::string& collection_name) {
+    auto coll = get_collection(collection_name);
+    if (!coll) {
+        throw std::invalid_argument("Collection not found: " + collection_name);
+    }
+
+    coll->clear();
+    if (config_.enable_wal) {
+        std::shared_lock<std::shared_mutex> lock(db_mutex_);
+        auto it = wals_.find(collection_name);
+        if (it != wals_.end() && it->second) {
+            it->second->append_clear();
+        }
+    }
+}
+
 std::vector<SearchResult> Database::search_vector(
     const std::string& collection_name,
     const Vector& query,
@@ -195,6 +228,13 @@ bool Database::load_all(const std::string& checkpoint_dir) {
             auto coll = std::make_shared<Collection>(dummy_cfg);
             if (coll->load_snapshot(entry.path().string())) {
                 std::unique_lock<std::shared_mutex> lock(db_mutex_);
+                if (config_.enable_wal && !config_.data_dir.empty()) {
+                    recover_wal(coll->name(), *coll);
+                    std::string wal_path = (std::filesystem::path(config_.data_dir) / (coll->name() + ".wal")).string();
+                    auto wal = std::make_unique<WAL>(wal_path);
+                    wal->open();
+                    wals_[coll->name()] = std::move(wal);
+                }
                 collections_[coll->name()] = coll;
             }
         }

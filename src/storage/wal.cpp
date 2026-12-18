@@ -13,13 +13,17 @@ static void write_wal_str(std::ofstream& out, const std::string& str) {
     }
 }
 
-static std::string read_wal_str(std::ifstream& in) {
+static bool read_wal_str(std::ifstream& in, std::string& out_str, size_t max_bytes) {
     uint32_t len = 0;
     in.read(reinterpret_cast<char*>(&len), sizeof(len));
-    if (len == 0 || in.fail()) return "";
-    std::string s(len, '\0');
-    in.read(&s[0], len);
-    return s;
+    if (!in || len > max_bytes) return false;
+    if (len == 0) {
+        out_str.clear();
+        return true;
+    }
+    out_str.resize(len);
+    in.read(&out_str[0], len);
+    return static_cast<bool>(in);
 }
 
 WAL::WAL(std::string wal_path) : path_(std::move(wal_path)) {}
@@ -123,16 +127,20 @@ void WAL::clear() {
 size_t WAL::replay(const std::string& wal_path, const ReplayCallback& callback) {
     if (!std::filesystem::exists(wal_path)) return 0;
 
+    std::error_code ec;
+    const auto file_size = std::filesystem::file_size(wal_path, ec);
+    if (ec || file_size < sizeof(WAL_MAGIC) + sizeof(WAL_VERSION)) return 0;
+
     std::ifstream in(wal_path, std::ios::binary);
     if (!in) return 0;
 
     uint32_t magic = 0;
     in.read(reinterpret_cast<char*>(&magic), sizeof(magic));
-    if (magic != WAL_MAGIC) return 0;
+    if (!in || magic != WAL_MAGIC) return 0;
 
     uint32_t ver = 0;
     in.read(reinterpret_cast<char*>(&ver), sizeof(ver));
-    if (ver > WAL_VERSION) return 0;
+    if (!in || ver > WAL_VERSION) return 0;
 
     size_t count = 0;
     uint8_t op_byte = 0;
@@ -140,24 +148,35 @@ size_t WAL::replay(const std::string& wal_path, const ReplayCallback& callback) 
         WALRecord rec;
         rec.type = static_cast<WALOpType>(op_byte);
 
+        auto pos = in.tellg();
+        size_t remaining = (pos != std::ifstream::pos_type(-1) && static_cast<uint64_t>(pos) <= file_size)
+                               ? static_cast<size_t>(file_size - static_cast<uint64_t>(pos))
+                               : 0;
+
         if (rec.type == WALOpType::INSERT) {
-            in.read(reinterpret_cast<char*>(&rec.id), sizeof(rec.id));
+            if (!in.read(reinterpret_cast<char*>(&rec.id), sizeof(rec.id))) break;
             uint32_t dim = 0;
-            in.read(reinterpret_cast<char*>(&dim), sizeof(dim));
+            if (!in.read(reinterpret_cast<char*>(&dim), sizeof(dim))) break;
+            if (static_cast<uint64_t>(dim) * sizeof(float) > remaining) break;
+
             rec.vector.resize(dim);
             if (dim > 0) {
-                in.read(reinterpret_cast<char*>(rec.vector.data()), dim * sizeof(float));
+                if (!in.read(reinterpret_cast<char*>(rec.vector.data()), dim * sizeof(float))) break;
             }
-            rec.payload = read_wal_str(in);
-            std::string meta_json = read_wal_str(in);
+            if (!read_wal_str(in, rec.payload, remaining)) break;
+            std::string meta_json;
+            if (!read_wal_str(in, meta_json, remaining)) break;
             rec.metadata = Metadata::from_json(meta_json);
         } else if (rec.type == WALOpType::DELETE) {
-            in.read(reinterpret_cast<char*>(&rec.id), sizeof(rec.id));
+            if (!in.read(reinterpret_cast<char*>(&rec.id), sizeof(rec.id))) break;
         } else if (rec.type == WALOpType::CLEAR) {
             // No extra payload
+        } else {
+            // Unknown/corrupted opcode at tail
+            break;
         }
 
-        if (!in.fail() && callback) {
+        if (callback) {
             callback(rec);
             ++count;
         }

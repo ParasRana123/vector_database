@@ -50,6 +50,9 @@ public:
         const Metadata& metadata = {}
     );
 
+    bool delete_vector(const std::string& collection_name, VectorId id);
+    void clear_collection(const std::string& collection_name);
+
     std::vector<SearchResult> search_vector(
         const std::string& collection_name,
         const Vector& query,

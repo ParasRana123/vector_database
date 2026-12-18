@@ -90,10 +90,13 @@ namespace filter {
     std::shared_ptr<Filter> eq(const std::string& field, const char* val);
     std::shared_ptr<Filter> eq(const std::string& field, const std::string& val);
     std::shared_ptr<Filter> eq(const std::string& field, int val);
+    std::shared_ptr<Filter> eq(const std::string& field, bool val);
 
     std::shared_ptr<Filter> ne(const std::string& field, const MetadataValue& val);
     std::shared_ptr<Filter> ne(const std::string& field, const char* val);
     std::shared_ptr<Filter> ne(const std::string& field, const std::string& val);
+    std::shared_ptr<Filter> ne(const std::string& field, int val);
+    std::shared_ptr<Filter> ne(const std::string& field, bool val);
 
     std::shared_ptr<Filter> gt(const std::string& field, const MetadataValue& val);
     std::shared_ptr<Filter> gt(const std::string& field, int val);

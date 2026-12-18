@@ -23,8 +23,10 @@ A high-performance, modular vector database engineered from scratch in modern **
   * Supports dynamic strongly-typed variants (`string`, `int64_t`, `double`, `bool`) and JSON serialization.
   * Single-pass filtering during index traversal: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$all_of` (AND), `$any_of` (OR), and `$not`.
 * **💾 Durability & Persistence**:
-  * **Write-Ahead Logging (WAL)**: Append-only binary log recording mutations with instant crash recovery on startup.
-  * **Binary Snapshot Serializer (`.vdb`)**: Fast zero-copy binary snapshot serialization with magic headers and version verification.
+  * **Write-Ahead Logging (WAL)**: Append-only binary log recording `INSERT`, `DELETE`, and `CLEAR` mutations with instant crash recovery and truncated-tail resilience on startup.
+  * **Binary Snapshot Serializer (`.vdb`)**: Fast zero-copy binary snapshot serialization with magic headers, version verification, index-type restoration (`HNSW` & `Flat`), and hybrid snapshot + trailing WAL recovery.
+* **✅ Automated Correctness & Reliability Suite**:
+  * Validated **WAL crash recovery**, **`.vdb` snapshot restoration**, and **ANN indexing** (`COSINE`, `EUCLIDEAN`, `DOT_PRODUCT` Recall@10, entry-point/hub deletion safety, and metadata filtering) via automated CTest unit & reliability suites (`test_reliability`, `test_database`, `test_hnsw_index`, `test_flat_index`, `test_metadata`, `test_distance`).
 * **🧠 Embedded Text Embeddings & Zero-Dependency Tokenizer**:
   * Native ONNX Runtime inference using `all-MiniLM-L6-v2` (384 dimensions).
   * Built-in zero-dependency C++ WordPiece **BertTokenizer** with zero external runtime dependencies.
@@ -109,12 +111,13 @@ Benchmarked with **2,000 vectors**, **128 dimensions**, **Cosine Metric**, top-$
 │   ├── index/          # Flat and HNSW graph index implementations
 │   ├── server/         # Cross-platform REST HTTP daemon
 │   └── storage/        # Serializer & WAL implementation
-├── tests/              # Unit & integration test suites
+├── tests/              # Unit, reliability & benchmark test suites
 │   ├── test_distance.cpp
 │   ├── test_metadata.cpp
 │   ├── test_flat_index.cpp
 │   ├── test_hnsw_index.cpp
 │   ├── test_database.cpp
+│   ├── test_reliability.cpp
 │   └── test_benchmark.cpp
 ├── web/                # Flask web dashboard with Vercel deployment support
 │   ├── static/         # Modern dark-mode stylesheet
@@ -147,22 +150,34 @@ cmake --build build --config Release
 
 ### Running the Test Suite
 ```bash
-# Run unit & benchmark tests (Windows PowerShell)
+# Run all automated correctness & reliability tests via CTest (Windows / Linux)
+ctest --test-dir build -C Release --output-on-failure
+
+# Or run individual unit, reliability & benchmark suites (Windows PowerShell)
 .\build\Release\test_distance.exe
 .\build\Release\test_metadata.exe
 .\build\Release\test_flat_index.exe
 .\build\Release\test_hnsw_index.exe
 .\build\Release\test_database.exe
+.\build\Release\test_reliability.exe
 .\build\Release\test_benchmark.exe
 
-# Run unit & benchmark tests (Linux)
+# Run individual unit, reliability & benchmark suites (Linux)
 ./build/test_distance
 ./build/test_metadata
 ./build/test_flat_index
 ./build/test_hnsw_index
 ./build/test_database
+./build/test_reliability
 ./build/test_benchmark
 ```
+
+#### Automated Correctness & Reliability Validation (`test_reliability`)
+| Validation Area | Scenarios Covered |
+| :--- | :--- |
+| **WAL Crash Recovery** | Replaying `INSERT`, in-place updates, `DELETE`, and `CLEAR` across restarts; safe recovery when a `.wal` file has a truncated/corrupted tail from a mid-write crash |
+| **Snapshot Restoration (`.vdb`)** | Full `save_all()` / `load_all()` restoration for both `HNSW` and `Flat` collections, corrupt snapshot rejection, and hybrid `.vdb` snapshot + post-snapshot WAL replay |
+| **ANN Indexing & Filtering** | Multi-metric `Recall@10` validation (`COSINE`, `EUCLIDEAN`, `DOT_PRODUCT`) against exact `FlatIndex` ground truth, HNSW `enter_point_` deletion & re-insertion safety, and `FieldFilter`/`CompositeFilter` accuracy |
 
 ### Starting the Interactive CLI
 ```bash

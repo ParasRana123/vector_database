@@ -324,6 +324,9 @@ namespace filter {
     std::shared_ptr<Filter> eq(const std::string& field, int val) {
         return std::make_shared<FieldFilter>(field, FilterOp::EQUALS, MetadataValue(int64_t(val)));
     }
+    std::shared_ptr<Filter> eq(const std::string& field, bool val) {
+        return std::make_shared<FieldFilter>(field, FilterOp::EQUALS, MetadataValue(val));
+    }
 
     std::shared_ptr<Filter> ne(const std::string& field, const MetadataValue& val) {
         return std::make_shared<FieldFilter>(field, FilterOp::NOT_EQUALS, val);
@@ -332,6 +335,12 @@ namespace filter {
         return std::make_shared<FieldFilter>(field, FilterOp::NOT_EQUALS, MetadataValue(std::string(val)));
     }
     std::shared_ptr<Filter> ne(const std::string& field, const std::string& val) {
+        return std::make_shared<FieldFilter>(field, FilterOp::NOT_EQUALS, MetadataValue(val));
+    }
+    std::shared_ptr<Filter> ne(const std::string& field, int val) {
+        return std::make_shared<FieldFilter>(field, FilterOp::NOT_EQUALS, MetadataValue(int64_t(val)));
+    }
+    std::shared_ptr<Filter> ne(const std::string& field, bool val) {
         return std::make_shared<FieldFilter>(field, FilterOp::NOT_EQUALS, MetadataValue(val));
     }
 

@@ -87,12 +87,21 @@ if(WIN32)
 endif()
 
 # Test Suite
+enable_testing()
 add_vectordb_executable(test_distance tests/test_distance.cpp)
 add_vectordb_executable(test_metadata tests/test_metadata.cpp)
 add_vectordb_executable(test_flat_index tests/test_flat_index.cpp)
 add_vectordb_executable(test_hnsw_index tests/test_hnsw_index.cpp)
 add_vectordb_executable(test_database tests/test_database.cpp)
+add_vectordb_executable(test_reliability tests/test_reliability.cpp)
 add_vectordb_executable(test_benchmark tests/test_benchmark.cpp)
+
+add_test(NAME test_distance COMMAND test_distance)
+add_test(NAME test_metadata COMMAND test_metadata)
+add_test(NAME test_flat_index COMMAND test_flat_index)
+add_test(NAME test_hnsw_index COMMAND test_hnsw_index)
+add_test(NAME test_database COMMAND test_database)
+add_test(NAME test_reliability COMMAND test_reliability)
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/examples/inspect_model.cpp")
     add_vectordb_executable(inspect_model examples/inspect_model.cpp)

@@ -265,8 +265,7 @@ int main(int argc, char* argv[]) {
         } else if (cmd_upper == "DELETE") {
             VectorId id = 0;
             if (ss >> id) {
-                auto coll = db.get_collection(active_collection);
-                if (coll->remove(id)) {
+                if (db.delete_vector(active_collection, id)) {
                     std::cout << "Deleted ID " << id << "\n";
                 } else {
                     std::cout << "ID " << id << " not found.\n";
@@ -295,7 +294,7 @@ int main(int argc, char* argv[]) {
             std::cout << "  Total Documents: " << stats.total_documents << "\n";
             std::cout << "  MiniLM Embedder: " << (stats.embedder_ready ? "ONLINE" : "OFFLINE") << "\n";
         } else if (cmd_upper == "CLEAR") {
-            db.get_collection(active_collection)->clear();
+            db.clear_collection(active_collection);
             std::cout << "Collection '" << active_collection << "' cleared.\n";
         } else {
             std::cout << "Unknown command: '" << cmd << "'. Type 'help' for available commands.\n";
